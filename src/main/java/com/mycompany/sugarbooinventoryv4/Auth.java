@@ -43,11 +43,18 @@ public final class Auth {
     public static final class User {
         public final String username, fullName;
         public final Role role;
+        /** true after an Admin reset or for a new account: the user must choose their own password first. */
+        public final boolean mustChangePassword;
 
         public User(String username, String fullName, Role role) {
+            this(username, fullName, role, false);
+        }
+
+        public User(String username, String fullName, Role role, boolean mustChangePassword) {
             this.username = username;
             this.fullName = fullName == null || fullName.isEmpty() ? username : fullName;
             this.role = role;
+            this.mustChangePassword = mustChangePassword;
         }
     }
 
@@ -65,7 +72,27 @@ public final class Auth {
 
     // ---- passwords ----
     static final int ITERATIONS = 120_000;
+    /** Shortest password allowed (same rule in both apps). */
+    public static final int MIN_PASSWORD = 8;
     private static final SecureRandom RANDOM = new SecureRandom();
+    private static final String TEMP_CHARS = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";   // no 0/O/1/l/I
+
+    /** A readable one-time password like Boo-7k3p-Qx9m. */
+    static String tempPassword() {
+        StringBuilder sb = new StringBuilder("Boo-");
+        for (int i = 0; i < 8; i++) {
+            if (i == 4) sb.append('-');
+            sb.append(TEMP_CHARS.charAt(RANDOM.nextInt(TEMP_CHARS.length())));
+        }
+        return sb.toString();
+    }
+
+    /** null = the new password is fine, otherwise the message to show. */
+    static String passwordProblem(char[] pw, char[] again) {
+        if (pw.length < MIN_PASSWORD) return "The password needs at least " + MIN_PASSWORD + " characters.";
+        if (!java.util.Arrays.equals(pw, again)) return "The two passwords are not the same.";
+        return null;
+    }
 
     /** @return {salt, hash} as Base64 text */
     static String[] newHash(char[] password) {
@@ -107,7 +134,8 @@ public final class Auth {
                 it == null ? ITERATIONS : it.intValue());
         if (!ok) return new Outcome(Result.BAD_LOGIN, null);
         if (!Boolean.TRUE.equals(doc.get("active"))) return new Outcome(Result.DISABLED, null);
-        User u = new User(doc.getString("username"), doc.getString("fullName"), Role.of(doc.getString("role")));
+        User u = new User(doc.getString("username"), doc.getString("fullName"), Role.of(doc.getString("role")),
+                Boolean.TRUE.equals(doc.get("mustChangePassword")));
         if (!u.role.canUseInventory()) return new Outcome(Result.NO_ACCESS, u);
         return new Outcome(Result.OK, u);
     }

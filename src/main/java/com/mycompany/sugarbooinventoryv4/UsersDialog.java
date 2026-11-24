@@ -200,7 +200,7 @@ public class UsersDialog extends JDialog {
         form.add(full);
         form.add(lbl("Role:"));
         form.add(rolePicker("STAFF", role));
-        form.add(lbl("Password:"));
+        form.add(lbl("Temporary password:"));
         form.add(pw);
         form.add(lbl("Repeat password:"));
         form.add(pw2);
@@ -212,7 +212,7 @@ public class UsersDialog extends JDialog {
             String error = null;
             if (!u.matches("[a-z0-9._-]{3,20}")) error = "Username: 3 to 20 letters, numbers, dot, dash or underscore.";
             else if (full.getText().trim().isEmpty()) error = "Enter the full name.";
-            else if (pw.getPassword().length < 6) error = "The password needs at least 6 characters.";
+            else if (pw.getPassword().length < Auth.MIN_PASSWORD) error = "The password needs at least " + Auth.MIN_PASSWORD + " characters.";
             else if (!java.util.Arrays.equals(pw.getPassword(), pw2.getPassword())) error = "The two passwords are not the same.";
             if (error != null) {
                 JOptionPane.showMessageDialog(this, error);
@@ -220,7 +220,7 @@ public class UsersDialog extends JDialog {
             }
             final char[] secret = pw.getPassword();
             final String fullName = full.getText().trim(), chosenRole = role[0];
-            run("Could not add the user.", () -> db.addUser(u, fullName, chosenRole, secret), ok -> {
+            run("Could not add the user.", () -> db.addUser(u, fullName, chosenRole, secret, true), ok -> {
                 if (!ok) JOptionPane.showMessageDialog(this, "The username \"" + u + "\" is already taken.");
                 load();
             });
@@ -257,27 +257,24 @@ public class UsersDialog extends JDialog {
         Document d = selected();
         if (d == null) return;
         String username = d.getString("username");
-        Ui.RoundPassword pw = new Ui.RoundPassword(), pw2 = new Ui.RoundPassword();
-        JPanel form = new JPanel(new GridLayout(0, 2, 10, 10));
-        form.add(lbl("New password:"));
-        form.add(pw);
-        form.add(lbl("Repeat password:"));
-        form.add(pw2);
-        form.setPreferredSize(new Dimension(480, 100));
-        while (true) {
-            if (JOptionPane.showConfirmDialog(this, form, "Reset password for " + username,
-                    JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) return;
-            if (pw.getPassword().length < 6) {
-                JOptionPane.showMessageDialog(this, "The password needs at least 6 characters.");
-            } else if (!java.util.Arrays.equals(pw.getPassword(), pw2.getPassword())) {
-                JOptionPane.showMessageDialog(this, "The two passwords are not the same.");
-            } else {
-                final char[] secret = pw.getPassword();
-                run("Could not reset the password.", () -> { db.setUserPassword(username, secret); return true; },
-                        ok -> JOptionPane.showMessageDialog(this, "Password changed for " + username + "."));
-                return;
-            }
-        }
+        if (JOptionPane.showConfirmDialog(this, "Reset the password of " + username + "?\n"
+                + "A temporary password will be created. They must choose a new password when they next sign in.",
+                "Reset password", JOptionPane.OK_CANCEL_OPTION, JOptionPane.QUESTION_MESSAGE) != JOptionPane.OK_OPTION) return;
+        final String temp = Auth.tempPassword();
+        run("Could not reset the password.", () -> { db.setUserPassword(username, temp.toCharArray(), true); return true; },
+                ok -> showTemporary(username, temp));
+    }
+
+    private void showTemporary(String username, String temp) {
+        JTextField box = new JTextField(temp);
+        box.setEditable(false);
+        box.setFont(Ui.mono(18f));
+        box.setHorizontalAlignment(SwingConstants.CENTER);
+        JPanel p = new JPanel(new BorderLayout(0, 8));
+        p.add(new JLabel("<html>Temporary password for <b>" + username + "</b> (shown only once):</html>"), BorderLayout.NORTH);
+        p.add(box, BorderLayout.CENTER);
+        p.add(new JLabel("Give it to the user. They must choose a new password when they sign in."), BorderLayout.SOUTH);
+        JOptionPane.showMessageDialog(this, p, "Temporary password", JOptionPane.PLAIN_MESSAGE);
     }
 
     private void toggleActive() {

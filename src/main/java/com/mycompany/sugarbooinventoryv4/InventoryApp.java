@@ -6,20 +6,20 @@ import java.awt.EventQueue;
 /**
  * Sugar Boo inventory management: entry point.
  * Connection string: set env var MONGODB_URI (or pass it as the first program argument),
- * otherwise the program asks for it. After connecting, the login window appears.
+ * otherwise the built-in DEFAULT_URI is used. After connecting, the login window appears.
  */
 public class InventoryApp {
 
     static final String DATABASE_NAME = "sugarboo_inventory";
+    /** Used when no MONGODB_URI / argument is given. Change this one line to switch clusters. */
+    static final String DEFAULT_URI = "mongodb+srv://testUser:testPassword@testcluster.y6wthyg.mongodb.net/?appName=testCluster";
 
     private static Db db;
 
     public static void main(String[] args) {
         String uri = args.length > 0 ? args[0] : System.getenv("MONGODB_URI");
         if (uri == null || uri.isBlank()) {
-            uri = JOptionPane.showInputDialog(null,
-                    "Paste your MongoDB Atlas connection string:", "Connect to Atlas",
-                    JOptionPane.QUESTION_MESSAGE);
+            uri = DEFAULT_URI;
         }
         if (uri == null || uri.isBlank()) {
             System.exit(0);

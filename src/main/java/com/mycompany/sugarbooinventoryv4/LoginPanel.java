@@ -140,6 +140,11 @@ public class LoginPanel extends JPanel {
     private void handle(Auth.Outcome o) {
         switch (o.result) {
             case OK:
+                if (o.user.mustChangePassword && !ChangePasswordDialog.show(this, db, o.user, true)) {
+                    show("Choose a new password to continue.", Ui.ORANGE);
+                    password.setText("");
+                    return;
+                }
                 db.setActor(o.user.username);
                 if (lockTimer != null) lockTimer.stop();
                 Window w = SwingUtilities.getWindowAncestor(this);

@@ -247,11 +247,11 @@ public class InventoryPanel extends JPanel {
         };
         logo.setPreferredSize(new Dimension(42, 42));
 
-        JLabel name = new JLabel("<html><span style='font-size:15px'><b>Sugar Boo</b></span> "
-                + "<span style='font-size:9px;color:#F73069'><b>ATELIER</b></span>"
-                + "<br><span style='font-size:9px;color:#F73069'><b>WOMENJIN \u2022 EST. 2026</b></span></html>");
-        name.setFont(Ui.serif(15f));
-        name.setForeground(Ui.TEXT);
+//        JLabel name = new JLabel("<html><span style='font-size:15px'><b>Sugar Boo</b></span> "
+//                + "<span style='font-size:9px;color:#F73069'><b>ATELIER</b></span>"
+//                + "<br><span style='font-size:9px;color:#F73069'><b>WOMENJIN \u2022 EST. 2026</b></span></html>");
+//        name.setFont(Ui.serif(15f));
+//        name.setForeground(Ui.TEXT);
 
         JLabel title = new JLabel("Sugar Boo Inventory");
         title.setFont(Ui.serif(21f));
@@ -261,7 +261,7 @@ public class InventoryPanel extends JPanel {
         setSyncState(null);
 
         brand.add(logo);
-        brand.add(name);
+//        brand.add(name);
         brand.add(divider());
         brand.add(title);
         brand.add(sync);
@@ -302,11 +302,18 @@ public class InventoryPanel extends JPanel {
         chip.setLayout(new FlowLayout(FlowLayout.LEFT, 8, 4));
         chip.add(new Ui.Avatar(user.fullName, 30));
         JLabel who = new JLabel("<html><b>" + esc(user.fullName) + "</b><br><span style='font-size:9px;color:#8B9DB8'>"
-                + esc(user.role.label) + "</span></html>");
+                + esc(user.role.label) + " \u00B7 Change password</span></html>");
         who.setFont(Ui.font(Font.PLAIN, 12f));
         who.setForeground(Ui.TEXT);
         chip.add(who);
         chip.add(Box.createHorizontalStrut(4));
+        chip.setCursor(java.awt.Cursor.getPredefinedCursor(java.awt.Cursor.HAND_CURSOR));
+        chip.setToolTipText("Click to change your password");
+        chip.addMouseListener(new java.awt.event.MouseAdapter() {
+            @Override public void mouseClicked(java.awt.event.MouseEvent e) {
+                ChangePasswordDialog.show(InventoryPanel.this, db, user, false);
+            }
+        });
         return chip;
     }
 

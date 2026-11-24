@@ -157,6 +157,11 @@ public class Db implements AutoCloseable {
 
     /** Returns false if the username is taken. Only the salt and hash of the password are stored. */
     public boolean addUser(String username, String fullName, String role, char[] password) {
+        return addUser(username, fullName, role, password, false);
+    }
+
+    /** mustChange = true: the new user has to choose their own password at the first sign in. */
+    public boolean addUser(String username, String fullName, String role, char[] password, boolean mustChange) {
         String[] h = Auth.newHash(password);
         Document d = new Document("username", username.trim().toLowerCase())
                 .append("fullName", fullName)
@@ -165,6 +170,7 @@ public class Db implements AutoCloseable {
                 .append("salt", h[0])
                 .append("hash", h[1])
                 .append("iterations", Auth.ITERATIONS)
+                .append("mustChangePassword", mustChange)
                 .append("createdAt", new Date())
                 .append("lastLoginAt", null);
         try {
@@ -185,10 +191,32 @@ public class Db implements AutoCloseable {
     }
 
     public void setUserPassword(String username, char[] password) {
+        setUserPassword(username, password, false);
+    }
+
+    /** mustChange = true for an Admin reset: the user must pick a new password at the next sign in. */
+    public void setUserPassword(String username, char[] password, boolean mustChange) {
         String[] h = Auth.newHash(password);
         users.updateOne(Filters.eq("username", username), Updates.combine(
                 Updates.set("salt", h[0]), Updates.set("hash", h[1]),
-                Updates.set("iterations", Auth.ITERATIONS)));
+                Updates.set("iterations", Auth.ITERATIONS),
+                Updates.set("mustChangePassword", mustChange)));
+    }
+
+    /** Own password change: checks the current password first. false = the current password was wrong. */
+    public boolean changePassword(String username, char[] current, char[] fresh) {
+        Document d = findUser(username);
+        if (d == null) return false;
+        Number it = d.get("iterations", Number.class);
+        if (!Auth.matches(current, String.valueOf(d.get("salt")), String.valueOf(d.get("hash")),
+                it == null ? Auth.ITERATIONS : it.intValue())) return false;
+        setUserPassword(username, fresh, false);
+        return true;
+    }
+
+    /** After the forced change at sign in (the person just typed the temporary password). */
+    public void setOwnPassword(String username, char[] fresh) {
+        setUserPassword(username, fresh, false);
     }
 
     public void touchLogin(String username) {
