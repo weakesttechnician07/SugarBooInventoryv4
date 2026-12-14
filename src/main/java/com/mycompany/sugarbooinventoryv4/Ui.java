@@ -33,15 +33,58 @@ public final class Ui {
     static final Color RED_BG = new Color(255, 236, 238);
     static final Color WHITE = Color.WHITE;
 
-    // ---- fonts: Inter if installed, else Segoe UI (Windows), else the Java default ----
-    private static String family, serifFamily;
+    // ---- fonts: the SAME two fonts as the POS ----
+    // Bakerie Rough = titles (DISPLAY), Quicksand = everything else (BODY).
+    // To try another font: put the file in src/main/resources/fonts, change its name below, then Clean and Build.
+    // If a file is missing, the program still works (system font) and prints a "[fonts]" line in the Output window.
+
+    /** false = use the body font for titles too (in case Bakerie Rough looks too rough somewhere). */
+    static boolean USE_BAKERIE = true;
+    private static final String DISPLAY_FILE = "/fonts/BakerieRough-Black.otf";
+    private static final String BODY_REGULAR_FILE = "/fonts/Quicksand_Book.otf";
+    private static final String BODY_BOLD_FILE = "/fonts/Quicksand_Bold.otf";
+
+    private static Font displayBase, bodyRegular, bodyBold;
+    private static String family, serifFamily;       // system fonts, used only when a file is missing
+    private static boolean loaded;
+
+    private static synchronized void load() {
+        if (loaded) return;
+        loaded = true;
+        displayBase = read(DISPLAY_FILE, false);
+        bodyRegular = read(BODY_REGULAR_FILE, true);
+        bodyBold = read(BODY_BOLD_FILE, true);
+        if (bodyRegular == null) bodyRegular = bodyBold;
+        if (bodyBold == null) bodyBold = bodyRegular;
+        pickFamilies();
+    }
+
+    /** needsPeso: the body font is used for prices, so it must be able to show the peso sign. */
+    private static Font read(String path, boolean needsPeso) {
+        try (java.io.InputStream in = Ui.class.getResourceAsStream(path)) {
+            if (in == null) {
+                System.err.println("[fonts] File not found: " + path + " (put it in src/main/resources/fonts, then Clean and Build)");
+                return null;
+            }
+            Font f = Font.createFont(Font.TRUETYPE_FONT, in);          // also reads .otf
+            if (needsPeso && !f.canDisplay('\u20B1')) {
+                System.err.println("[fonts] " + path + " has no peso sign, so it is not used for body text.");
+                return null;
+            }
+            GraphicsEnvironment.getLocalGraphicsEnvironment().registerFont(f);
+            return f;
+        } catch (Exception ex) {
+            System.err.println("[fonts] Could not read " + path + ": " + ex);
+            return null;
+        }
+    }
 
     private static synchronized void pickFamilies() {
         if (family != null) return;
         HashSet<String> all = new HashSet<>(Arrays.asList(
                 GraphicsEnvironment.getLocalGraphicsEnvironment().getAvailableFontFamilyNames()));
         family = Font.SANS_SERIF;
-        for (String candidate : new String[]{"Inter", "Segoe UI"}) {       // first one that can show the peso sign
+        for (String candidate : new String[]{"Segoe UI", "Inter"}) {       // first one that can show the peso sign
             if (all.contains(candidate) && new Font(candidate, Font.PLAIN, 12).canDisplay('\u20B1')) {
                 family = candidate;
                 break;
@@ -50,14 +93,25 @@ public final class Ui {
         serifFamily = all.contains("Georgia") ? "Georgia" : Font.SERIF;
     }
 
+    /** Normal text. style = Font.PLAIN or Font.BOLD. */
     static Font font(int style, float size) {
-        pickFamilies();
+        load();
+        Font f = style == Font.BOLD ? bodyBold : bodyRegular;
+        if (f != null) return f.deriveFont(Font.PLAIN, size);
         return new Font(family, style, 1).deriveFont(size);
     }
 
+    /** Big text: titles and the logo letter (Bakerie Rough). */
+    static Font display(float size) {
+        load();
+        if (USE_BAKERIE && displayBase != null) return displayBase.deriveFont(Font.PLAIN, size);
+        if (bodyBold == null && displayBase == null) return new Font(serifFamily, Font.BOLD, 1).deriveFont(size);
+        return font(Font.BOLD, size);
+    }
+
+    /** Old name of display(); the windows still call it. */
     static Font serif(float size) {
-        pickFamilies();
-        return new Font(serifFamily, Font.BOLD, 1).deriveFont(size);
+        return display(size);
     }
 
     static Font mono(float size) {

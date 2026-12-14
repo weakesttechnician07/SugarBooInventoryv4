@@ -46,8 +46,8 @@ public class LoginPanel extends JPanel {
         card.add(Box.createVerticalStrut(12));
         card.add(centered("Sugar Boo Inventory", Ui.serif(24f), Ui.TEXT));
         card.add(Box.createVerticalStrut(2));
-        card.add(centered("WOMENJIN \u2022 EST. 2026", Ui.font(Font.BOLD, 10f), Ui.PINK));
-        card.add(Box.createVerticalStrut(6));
+//        card.add(centered("WOMENJIN \u2022 EST. 2026", Ui.font(Font.BOLD, 10f), Ui.PINK));
+//        card.add(Box.createVerticalStrut(6));
         card.add(centered("Sign in to continue", Ui.font(Font.PLAIN, 13f), Ui.MUTED));
         card.add(Box.createVerticalStrut(22));
 

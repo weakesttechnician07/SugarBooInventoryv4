@@ -61,6 +61,15 @@ public class Db implements AutoCloseable {
     /** Returns false if the SKU already exists. photo may be null. */
     public boolean addProduct(String sku, String name, String description, String category,
                               double price, int qty, int reorderLevel, byte[] photo) {
+        return addProduct(sku, name, description, category, price, qty, reorderLevel, photo, null);
+    }
+
+    /**
+     * sizes = optional list of {label, price} (2 or more). When given, "price" should be the smallest size price,
+     * so totals and CSV keep working. Stock stays ONE number for the whole product.
+     */
+    public boolean addProduct(String sku, String name, String description, String category,
+                              double price, int qty, int reorderLevel, byte[] photo, List<Document> sizes) {
         Date now = new Date();
         Document d = new Document("sku", sku)
                 .append("name", name)
@@ -71,6 +80,9 @@ public class Db implements AutoCloseable {
                 .append("reorderLevel", reorderLevel)
                 .append("createdAt", now)
                 .append("updatedAt", now);
+        if (sizes != null && sizes.size() > 1) {
+            d.append("sizes", sizes);
+        }
         if (photo != null && photo.length > 0) {
             d.append("photo", new Binary(photo));
         }
@@ -89,6 +101,12 @@ public class Db implements AutoCloseable {
     /** Quantity is NOT changed here (use adjustStock). newPhoto null = keep the current photo. */
     public void updateProduct(String sku, String name, String description, String category,
                               double price, int reorderLevel, byte[] newPhoto) {
+        updateProduct(sku, name, description, category, price, reorderLevel, newPhoto, null);
+    }
+
+    /** sizes: null = leave the sizes as they are; fewer than 2 = remove the sizes; otherwise replace them. */
+    public void updateProduct(String sku, String name, String description, String category,
+                              double price, int reorderLevel, byte[] newPhoto, List<Document> sizes) {
         List<Bson> changes = new ArrayList<>();
         changes.add(Updates.set("name", name));
         changes.add(Updates.set("description", description == null ? "" : description));
@@ -96,6 +114,9 @@ public class Db implements AutoCloseable {
         changes.add(Updates.set("price", price));
         changes.add(Updates.set("reorderLevel", reorderLevel));
         changes.add(Updates.set("updatedAt", new Date()));
+        if (sizes != null) {
+            changes.add(sizes.size() > 1 ? Updates.set("sizes", sizes) : Updates.unset("sizes"));
+        }
         if (newPhoto != null && newPhoto.length > 0) {
             changes.add(Updates.set("photo", new Binary(newPhoto)));
         }

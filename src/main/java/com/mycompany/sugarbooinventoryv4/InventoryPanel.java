@@ -42,6 +42,17 @@ public class InventoryPanel extends JPanel {
 
     // ---------------------------------------------------------------- data
 
+    /** One size of a drink (for example Small, 120.00). */
+    static final class SizeOpt {
+        final String label;
+        final double price;
+
+        SizeOpt(String label, double price) {
+            this.label = label;
+            this.price = price;
+        }
+    }
+
     /** One product as stored in the shared "products" collection. */
     static class Product {
         String sku, name, description, category;
@@ -49,15 +60,22 @@ public class InventoryPanel extends JPanel {
         int quantity, reorder;
         int photoHash;
         BufferedImage thumb;                          // null = no photo
+        final List<SizeOpt> sizes = new ArrayList<>();  // empty = one plain price
 
         boolean outOfStock() { return quantity <= 0; }
         boolean lowStock() { return quantity <= reorder; }
         double value() { return price * quantity; }
+        String sizeText() {
+            StringBuilder sb = new StringBuilder();
+            for (SizeOpt o : sizes) sb.append(o.label).append('=').append(o.price).append(',');
+            return sb.toString();
+        }
+
         String status() { return outOfStock() ? "OUT" : (lowStock() ? "LOW" : "OK"); }
 
         String signature() {
             return sku + '|' + name + '|' + description + '|' + category + '|' + price + '|'
-                    + quantity + '|' + reorder + '|' + photoHash + ';';
+                    + quantity + '|' + reorder + '|' + photoHash + '|' + sizeText() + ';';
         }
     }
 
@@ -83,6 +101,14 @@ public class InventoryPanel extends JPanel {
         p.price = price == null ? 0 : price.doubleValue();
         p.quantity = whole(d, "quantity");
         p.reorder = whole(d, "reorderLevel");
+        Object sz = d.get("sizes");
+        if (sz instanceof List) {
+            for (Object o : (List<?>) sz) {
+                if (!(o instanceof Map)) continue;
+                Object label = ((Map<?, ?>) o).get("label"), sp = ((Map<?, ?>) o).get("price");
+                if (label != null && sp instanceof Number) p.sizes.add(new SizeOpt(label.toString(), ((Number) sp).doubleValue()));
+            }
+        }
         byte[] bytes = null;
         Object photo = d.get("photo");
         if (photo instanceof Binary) bytes = ((Binary) photo).getData();
@@ -261,7 +287,7 @@ public class InventoryPanel extends JPanel {
         setSyncState(null);
 
         brand.add(logo);
-//        brand.add(name);
+//      brand.add(name);
         brand.add(divider());
         brand.add(title);
         brand.add(sync);
@@ -594,8 +620,14 @@ public class InventoryPanel extends JPanel {
                     g2.setFont(Ui.font(Font.BOLD, 12.5f));
                     g2.setColor(Ui.TEXT);
                     String price = Ui.peso(p.price);
-                    g2.drawString(price, w - 12 - g2.getFontMetrics().stringWidth(price),
-                            cy + g2.getFontMetrics().getAscent() / 2 - 1);
+                    int priceX = w - 12 - g2.getFontMetrics().stringWidth(price);
+                    g2.drawString(price, priceX, cy + g2.getFontMetrics().getAscent() / 2 - 1);
+                    if (p.sizes.size() > 1) {                        // several sizes: this is the smallest price
+                        g2.setFont(Ui.font(Font.PLAIN, 10f));
+                        g2.setColor(Ui.MUTED);
+                        g2.drawString("from", priceX - 4 - g2.getFontMetrics().stringWidth("from"),
+                                cy + g2.getFontMetrics().getAscent() / 2 - 1);
+                    }
                     break;
                 case QTY:
                     centerText(g2, String.valueOf(p.quantity), Ui.font(Font.BOLD, 14f), Ui.TEXT, w / 2, cy - 2);
@@ -928,6 +960,47 @@ public class InventoryPanel extends JPanel {
         form.add(label("Reorder at:"));
         form.add(reorder);
 
+        // sizes (optional): a drink can have Small / Large / Jumbo prices; stock stays one number
+        boolean canEditSizes = !editing || user.role.canChangePrice();
+        JCheckBox hasSizes = new JCheckBox("This product has sizes (for example Small / Large / Jumbo)");
+        hasSizes.setOpaque(false);
+        hasSizes.setFont(Ui.font(Font.BOLD, 12f));
+        hasSizes.setForeground(Ui.TEXT);
+        if (!canEditSizes) hasSizes.setToolTipText("Only an Admin can change prices and sizes.");
+        RoundField[] sizeName = new RoundField[3], sizePrice = new RoundField[3];
+        String[] sizeDefaults = {"Small", "Large", "Jumbo"};
+        JPanel sizeGrid = new JPanel(new GridLayout(0, 2, 10, 8));
+        sizeGrid.setOpaque(false);
+        sizeGrid.add(label("Size name"));
+        sizeGrid.add(label("Price (PHP)"));
+        for (int i = 0; i < 3; i++) {
+            boolean has = editing && i < existing.sizes.size();
+            sizeName[i] = new RoundField(has ? existing.sizes.get(i).label : "");
+            sizePrice[i] = new RoundField(has ? String.valueOf(existing.sizes.get(i).price) : "");
+            sizeGrid.add(sizeName[i]);
+            sizeGrid.add(sizePrice[i]);
+        }
+        final String priceTip = price.getToolTipText();
+        Runnable syncSizes = () -> {
+            boolean on = hasSizes.isSelected();
+            for (int i = 0; i < 3; i++) {
+                sizeName[i].setEnabled(on && canEditSizes);
+                sizePrice[i].setEnabled(on && canEditSizes);
+                if (on && sizeName[i].getText().isEmpty() && sizePrice[i].getText().isEmpty()) sizeName[i].setText(sizeDefaults[i]);
+            }
+            price.setEnabled(!on);
+            price.setToolTipText(on ? "The product price is the smallest size price." : priceTip);
+        };
+        hasSizes.addActionListener(e -> syncSizes.run());
+        hasSizes.setSelected(editing && existing.sizes.size() > 1);
+        hasSizes.setEnabled(canEditSizes);
+        syncSizes.run();
+        JPanel sizesBox = new JPanel(new BorderLayout(0, 8));
+        sizesBox.setOpaque(false);
+        sizesBox.setBorder(new EmptyBorder(14, 0, 0, 0));
+        sizesBox.add(hasSizes, BorderLayout.NORTH);
+        sizesBox.add(sizeGrid, BorderLayout.CENTER);
+
         // photo chooser
         byte[][] chosen = new byte[1][];                  // chosen[0] = new photo bytes, null = unchanged
         JLabel preview = new JLabel("No photo", SwingConstants.CENTER);
@@ -972,11 +1045,20 @@ public class InventoryPanel extends JPanel {
         JPanel content = new JPanel(new BorderLayout());
         content.setBorder(new EmptyBorder(8, 8, 8, 8));
         content.add(form, BorderLayout.NORTH);
-        content.add(photoRow, BorderLayout.CENTER);
-        content.setPreferredSize(new Dimension(560, 420));
+        JPanel lower = new JPanel(new BorderLayout());
+        lower.setOpaque(false);
+        lower.add(sizesBox, BorderLayout.NORTH);
+        lower.add(photoRow, BorderLayout.CENTER);
+        content.add(lower, BorderLayout.CENTER);
+        content.setPreferredSize(new Dimension(560, 680));
+        JScrollPane scroller = new JScrollPane(content, ScrollPaneConstants.VERTICAL_SCROLLBAR_AS_NEEDED,
+                ScrollPaneConstants.HORIZONTAL_SCROLLBAR_NEVER);
+        scroller.setBorder(BorderFactory.createEmptyBorder());
+        scroller.getVerticalScrollBar().setUnitIncrement(20);
+        scroller.setPreferredSize(new Dimension(590, 560));      // fits a 768-pixel-high screen; scrolls if needed
 
         while (true) {
-            int answer = JOptionPane.showConfirmDialog(this, content,
+            int answer = JOptionPane.showConfirmDialog(this, scroller,
                     editing ? "Edit Product" : "Add Product", JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE);
             if (answer != JOptionPane.OK_OPTION) return;
 
@@ -986,6 +1068,7 @@ public class InventoryPanel extends JPanel {
             String newCategory = category[0];
             double newPrice;
             int newQuantity, newReorder;
+            final List<Document> newSizes = new ArrayList<>();
             try {
                 if (newSku.isEmpty() || newName.isEmpty()) {
                     throw new IllegalArgumentException("SKU and product name are required.");
@@ -993,7 +1076,27 @@ public class InventoryPanel extends JPanel {
                 if (newSku.matches(".*\\s.*")) {
                     throw new IllegalArgumentException("The SKU cannot contain spaces.");
                 }
-                newPrice = Double.parseDouble(price.getText().trim());
+                if (hasSizes.isSelected()) {
+                    Set<String> seen = new HashSet<>();
+                    double smallest = Double.MAX_VALUE;
+                    for (int i = 0; i < 3; i++) {
+                        String lb = sizeName[i].getText().trim(), pr = sizePrice[i].getText().trim();
+                        if (lb.isEmpty() && pr.isEmpty()) continue;
+                        if (lb.isEmpty() || pr.isEmpty()) throw new IllegalArgumentException("Each size needs a name and a price.");
+                        if (lb.length() > 12) throw new IllegalArgumentException("A size name can have at most 12 characters.");
+                        double sp = Double.parseDouble(pr);
+                        if (!Double.isFinite(sp) || sp < 0) throw new IllegalArgumentException("Size prices cannot be negative.");
+                        if (!seen.add(lb.toLowerCase(Locale.ROOT))) throw new IllegalArgumentException("Two sizes cannot have the same name.");
+                        newSizes.add(new Document("label", lb).append("price", sp));
+                        smallest = Math.min(smallest, sp);
+                    }
+                    if (newSizes.size() < 2) {
+                        throw new IllegalArgumentException("Enter at least two sizes, or untick the box and use the normal price.");
+                    }
+                    newPrice = smallest;
+                } else {
+                    newPrice = Double.parseDouble(price.getText().trim());
+                }
                 newQuantity = editing ? existing.quantity : Integer.parseInt(quantity.getText().trim());
                 newReorder = Integer.parseInt(reorder.getText().trim());
                 if (!Double.isFinite(newPrice) || newPrice < 0 || newQuantity < 0 || newReorder < 0) {
@@ -1012,12 +1115,14 @@ public class InventoryPanel extends JPanel {
                 // a Staff member's price field is locked, so the old price is kept (checked here too, not just in the form)
                 final double savedPrice = user.role.canChangePrice() ? newPrice : existing.price;
                 runDb("Could not save the changes.", () -> {
-                    db.updateProduct(existing.sku, newName, newDescription, newCategory, savedPrice, newReorder, photo);
+                    // sizes are prices too: a Staff member's sizes are left untouched (null = unchanged)
+                    db.updateProduct(existing.sku, newName, newDescription, newCategory, savedPrice, newReorder, photo,
+                            user.role.canChangePrice() ? newSizes : null);
                     return true;
                 }, null);
             } else {
                 runDb("Could not add the product.", () -> db.addProduct(newSku, newName, newDescription,
-                        newCategory, newPrice, newQuantity, newReorder, photo), added -> {
+                        newCategory, newPrice, newQuantity, newReorder, photo, newSizes), added -> {
                     if (!added) {
                         JOptionPane.showMessageDialog(this, "The SKU \"" + newSku + "\" already exists.");
                     }
@@ -1082,11 +1187,11 @@ public class InventoryPanel extends JPanel {
             for (Document d : docs) {
                 String type = text(d, "type");
                 int q = whole(d, "quantity");
-                String signed = type.equals("IN") ? "+" + q : (type.equals("OUT") || type.equals("SALE") ? "-" + q : "" + q);
+                String signed = type.equals("IN") || type.equals("VOID") || type.equals("REFUND") ? "+" + q : (type.equals("OUT") || type.equals("SALE") ? "-" + q : "" + q);
                 Object when = d.get("timestamp");
                 String by = text(d, "by");
                 m.addRow(new Object[]{when instanceof Date ? fmt.format((Date) when) : "", type, signed,
-                        by.isEmpty() ? (type.equals("SALE") ? "POS" : "") : by, text(d, "note")});
+                        by.isEmpty() ? (type.equals("SALE") || type.equals("VOID") || type.equals("REFUND") ? "POS" : "") : by, text(d, "note")});
             }
             JTable t = new JTable(m);
             t.setRowHeight(26);
